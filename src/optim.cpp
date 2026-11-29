@@ -1,5 +1,7 @@
 #include "keel/optim.h"
 
+#include "keel/arena.h"
+
 namespace keel::optim {
 
 namespace {
@@ -17,10 +19,8 @@ namespace {
 
 } // namespace
 
-BracketResult find_bracket(ScalarFn fn, f64 x0, i32 max_expansions) {
-    if (fn.empty()) return {Status::InvalidCallback, 0.0, 0.0};
-    if (!is_finite(x0)) return {Status::InvalidInput, 0.0, 0.0};
-    const i32 cap = (max_expansions > 0) ? max_expansions : 60;
+Result<BracketResult> find_bracket(ScalarFn fn, f64 x0, i32 max_expansions) {
+    if (fn.empty() || !is_finite(x0) || max_expansions <= 0) return ErrorCode::InvalidArgument;
 
     f64 step = (x0 == 0.0) ? 0.02 : (abs(x0) * 0.02);
     if (step == 0.0 || !is_finite(step)) step = 0.02;
@@ -28,12 +28,12 @@ BracketResult find_bracket(ScalarFn fn, f64 x0, i32 max_expansions) {
     f64 a = x0;
     f64 b = x0;
     f64 fa = fn(a);
-    if (!is_finite(fa)) return {Status::NoBracket, a, b};
-    if (fa == 0.0) return {Status::Ok, a, a};
+    if (!is_finite(fa)) return ErrorCode::NotConverged;
+    if (fa == 0.0) return BracketResult{a, a};
     f64 fb = fa;
 
     f64 scale = 1.0;
-    for (i32 i = 0; i < cap; ++i) {
+    for (i32 i = 0; i < max_expansions; ++i) {
         const f64 s = step * scale;
         if (!is_finite(s)) break;
         scale *= 2.0;
@@ -45,36 +45,36 @@ BracketResult find_bracket(ScalarFn fn, f64 x0, i32 max_expansions) {
         b = x0 + s;
         if (!is_finite(a) || !is_finite(b)) break;
         fa = fn(a);
-        if (is_finite(fa) && fa == 0.0) return {Status::Ok, a, a};
+        if (is_finite(fa) && fa == 0.0) return BracketResult{a, a};
         fb = fn(b);
-        if (is_finite(fb) && fb == 0.0) return {Status::Ok, b, b};
-        if (opposite_signs(fa, fb)) return {Status::Ok, a, b};
-        if (opposite_signs(fa_prev, fa)) return {Status::Ok, a, a_prev};
-        if (opposite_signs(fb_prev, fb)) return {Status::Ok, b_prev, b};
+        if (is_finite(fb) && fb == 0.0) return BracketResult{b, b};
+        if (opposite_signs(fa, fb)) return BracketResult{a, b};
+        if (opposite_signs(fa_prev, fa)) return BracketResult{a, a_prev};
+        if (opposite_signs(fb_prev, fb)) return BracketResult{b_prev, b};
     }
-    return {Status::NoBracket, a, b};
+    return ErrorCode::NotConverged;
 }
 
-ScalarResult brent_root(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter) {
-    if (fn.empty()) return {Status::InvalidCallback, 0.0, 0.0, 0};
-    if (!is_finite(a) || !is_finite(b)) return {Status::InvalidInput, 0.0, 0.0, 0};
-    const f64 use_tol = (tol > 0.0 && is_finite(tol)) ? tol : 1e-15;
-    const i32 cap = (max_iter > 0) ? max_iter : 200;
+Result<ScalarResult> brent_root(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter) {
+    if (fn.empty() || !is_finite(a) || !is_finite(b) || !(tol > 0.0) || !is_finite(tol) ||
+        max_iter <= 0) {
+        return ErrorCode::InvalidArgument;
+    }
     constexpr f64 kEps = 2.2204460492503131e-16;
 
     f64 fa = fn(a);
     f64 fb = fn(b);
-    if (!is_finite(fa) || !is_finite(fb)) return {Status::InvalidInput, b, fb, 0};
-    if (fa == 0.0) return {Status::Ok, a, 0.0, 0};
-    if (fb == 0.0) return {Status::Ok, b, 0.0, 0};
-    if (!opposite_signs(fa, fb)) return {Status::NoSignChange, b, fb, 0};
+    if (!is_finite(fa) || !is_finite(fb)) return ErrorCode::InvalidArgument;
+    if (fa == 0.0) return ScalarResult{a, 0.0, 0};
+    if (fb == 0.0) return ScalarResult{b, 0.0, 0};
+    if (!opposite_signs(fa, fb)) return ErrorCode::InvalidArgument;
 
     f64 c = a;
     f64 fc = fa;
     f64 d = b - a;
     f64 e = d;
 
-    for (i32 it = 0; it < cap; ++it) {
+    for (i32 it = 0; it < max_iter; ++it) {
         if ((fb < 0.0) == (fc < 0.0)) {
             c = a;
             fc = fa;
@@ -89,10 +89,10 @@ ScalarResult brent_root(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter) {
             fb = fc;
             fc = fa;
         }
-        const f64 tol1 = 2.0 * kEps * abs(b) + 0.5 * use_tol;
+        const f64 tol1 = 2.0 * kEps * abs(b) + 0.5 * tol;
         const f64 xm = 0.5 * (c - b);
         if (abs(xm) <= tol1 || fb == 0.0) {
-            return {Status::Ok, b, fb, it};
+            return ScalarResult{b, fb, it};
         }
 
         if (abs(e) >= tol1 && abs(fa) > abs(fb)) {
@@ -132,27 +132,29 @@ ScalarResult brent_root(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter) {
         }
         fb = fn(b);
         if (!is_finite(fb)) {
-            return {Status::InvalidInput, b, fb, it + 1};
+            return ErrorCode::InvalidArgument;
         }
     }
-    return {Status::MaxIterations, b, fb, cap};
+    return ErrorCode::NotConverged;
 }
 
-ScalarResult fzero(ScalarFn fn, f64 x0, f64 tol, i32 max_iter) {
-    const BracketResult br = find_bracket(fn, x0);
-    if (!br.ok()) return {br.status, x0, 0.0, 0};
-    if (br.a == br.b) return {Status::Ok, br.a, 0.0, 0};
+Result<ScalarResult> fzero(ScalarFn fn, f64 x0, f64 tol, i32 max_iter) {
+    if (fn.empty() || !is_finite(x0) || !(tol > 0.0) || !is_finite(tol) || max_iter <= 0) {
+        return ErrorCode::InvalidArgument;
+    }
+    KEEL_TRY_ASSIGN(BracketResult br, find_bracket(fn, x0));
+    if (br.a == br.b) return ScalarResult{br.a, 0.0, 0};
     f64 lo = br.a;
     f64 hi = br.b;
     if (lo > hi) swap(lo, hi);
     return brent_root(fn, lo, hi, tol, max_iter);
 }
 
-ScalarResult brent_min(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter) {
-    if (fn.empty()) return {Status::InvalidCallback, 0.0, 0.0, 0};
-    if (!is_finite(a) || !is_finite(b) || a >= b) return {Status::InvalidInput, 0.0, 0.0, 0};
-    const f64 use_tol = (tol > 0.0 && is_finite(tol)) ? tol : 1e-6;
-    const i32 cap = (max_iter > 0) ? max_iter : 200;
+Result<ScalarResult> brent_min(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter) {
+    if (fn.empty() || !is_finite(a) || !is_finite(b) || a >= b || !(tol > 0.0) || !is_finite(tol) ||
+        max_iter <= 0) {
+        return ErrorCode::InvalidArgument;
+    }
     const f64 gold = 0.5 * (3.0 - sqrt(5.0));
     constexpr f64 kSqrtEps = 1.4901161193847656e-8;
 
@@ -160,18 +162,18 @@ ScalarResult brent_min(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter) {
     f64 w = x;
     f64 v = x;
     f64 fx = fn(x);
-    if (!is_finite(fx)) return {Status::InvalidInput, x, fx, 0};
+    if (!is_finite(fx)) return ErrorCode::InvalidArgument;
     f64 fw = fx;
     f64 fv = fx;
     f64 d = 0.0;
     f64 e = 0.0;
 
-    for (i32 it = 0; it < cap; ++it) {
+    for (i32 it = 0; it < max_iter; ++it) {
         const f64 m = a + 0.5 * (b - a);
-        const f64 t1 = kSqrtEps * abs(x) + use_tol / 3.0;
+        const f64 t1 = kSqrtEps * abs(x) + tol / 3.0;
         const f64 t2 = 2.0 * t1;
         if (abs(x - m) <= (t2 - 0.5 * (b - a))) {
-            return {Status::Ok, x, fx, it};
+            return ScalarResult{x, fx, it};
         }
 
         bool use_gold = true;
@@ -198,7 +200,7 @@ ScalarResult brent_min(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter) {
         const f64 u = (abs(d) >= t1) ? (x + d) : (x + (d >= 0.0 ? t1 : -t1));
         const f64 fu = fn(u);
         if (!is_finite(fu)) {
-            return {Status::InvalidInput, x, fx, it + 1};
+            return ErrorCode::InvalidArgument;
         }
 
         if (fu <= fx) {
@@ -230,40 +232,33 @@ ScalarResult brent_min(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter) {
             }
         }
     }
-    return {Status::MaxIterations, x, fx, cap};
+    return ErrorCode::NotConverged;
 }
 
-VectorResult nelder_mead(VectorFn fn, ArrayRef<f64> x0, f64 tol, i32 max_iter, Allocator* alloc) {
-    VectorResult res{Status::Ok, Array<f64>(alloc), 0.0, 0};
-    if (fn.empty()) {
-        res.status = Status::InvalidCallback;
-        return res;
+Result<VectorResult> nelder_mead(VectorFn fn, ArrayRef<f64> x0, f64 tol, i32 max_iter,
+                                 Allocator* alloc) {
+    if (fn.empty() || x0.empty() || !(tol > 0.0) || !is_finite(tol) || max_iter <= 0) {
+        return ErrorCode::InvalidArgument;
     }
     const usize n = x0.size();
-    if (n == 0) {
-        res.status = Status::InvalidInput;
-        return res;
-    }
     for (usize i = 0; i < n; ++i) {
         if (!is_finite(x0[i])) {
-            res.status = Status::InvalidInput;
-            return res;
+            return ErrorCode::InvalidArgument;
         }
     }
-    const f64 use_tol = (tol > 0.0 && is_finite(tol)) ? tol : 1e-4;
-    const i32 cap = (max_iter > 0) ? max_iter : 500;
 
     constexpr f64 kAlpha = 1.0; // reflection
     constexpr f64 kGamma = 2.0; // expansion
     constexpr f64 kRho = 0.5;   // contraction
     constexpr f64 kSigma = 0.5; // shrink
 
+    ArenaTemp scratch = get_scratch(alloc);
+    Allocator* salloc = scratch.allocator();
+
     auto eval_at = [&](const f64* ptr) -> f64 { return fn(ArrayRef<f64>(ptr, n)); };
 
-    Array<f64> sx(alloc);
-    sx.resize((n + 1) * n);
-    Array<f64> fv(alloc);
-    fv.resize(n + 1);
+    Array<f64> sx((n + 1) * n, salloc);
+    Array<f64> fv(n + 1, salloc);
 
     for (usize j = 0; j < n; ++j) sx[j] = x0[j];
     fv[0] = eval_at(sx.data());
@@ -274,26 +269,15 @@ VectorResult nelder_mead(VectorFn fn, ArrayRef<f64> x0, f64 tol, i32 max_iter, A
         fv[i] = eval_at(sx.data() + i * n);
     }
 
-    Array<usize> ord(alloc);
-    ord.resize(n + 1);
-    Array<f64> new_sx(alloc);
-    new_sx.resize((n + 1) * n);
-    Array<f64> new_fv(alloc);
-    new_fv.resize(n + 1);
-    Array<f64> centroid(alloc);
-    centroid.resize(n);
-    Array<f64> xr(alloc);
-    xr.resize(n);
-    Array<f64> xe(alloc);
-    xe.resize(n);
-    Array<f64> xc(alloc);
-    xc.resize(n);
+    Array<usize> ord(n + 1, salloc);
+    Array<f64> new_sx((n + 1) * n, salloc);
+    Array<f64> new_fv(n + 1, salloc);
+    Array<f64> centroid(n, salloc);
+    Array<f64> xr(n, salloc);
+    Array<f64> xe(n, salloc);
+    Array<f64> xc(n, salloc);
 
-    bool converged = false;
-    i32 iters = 0;
-    for (i32 it = 0; it < cap; ++it) {
-        iters = it;
-        // Sort simplex vertices ascending by fv (NaN treated as worst).
+    for (i32 it = 0; it < max_iter; ++it) {
         for (usize i = 0; i <= n; ++i) ord[i] = i;
         for (usize i = 1; i <= n; ++i) {
             const usize key = ord[i];
@@ -316,8 +300,7 @@ VectorResult nelder_mead(VectorFn fn, ArrayRef<f64> x0, f64 tol, i32 max_iter, A
         swap(fv, new_fv);
 
         if (!is_finite(fv[0])) {
-            res.status = Status::InvalidInput;
-            break;
+            return ErrorCode::InvalidArgument;
         }
 
         const f64 fspread = is_finite(fv[n]) ? (fv[n] - fv[0]) : Limits<f64>::infinity();
@@ -327,9 +310,10 @@ VectorResult nelder_mead(VectorFn fn, ArrayRef<f64> x0, f64 tol, i32 max_iter, A
                 xspread = max(xspread, abs(sx[i * n + j] - sx[j]));
             }
         }
-        if (fspread <= use_tol && xspread <= use_tol) {
-            converged = true;
-            break;
+        if (fspread <= tol && xspread <= tol) {
+            VectorResult res{Array<f64>(n, alloc), fv[0], it};
+            for (usize j = 0; j < n; ++j) res.x[j] = sx[j];
+            return res;
         }
 
         for (usize j = 0; j < n; ++j) centroid[j] = 0.0;
@@ -377,20 +361,7 @@ VectorResult nelder_mead(VectorFn fn, ArrayRef<f64> x0, f64 tol, i32 max_iter, A
         }
     }
 
-    // Pick best vertex even if last iteration updated sx[n] before exiting cap.
-    usize best_i = 0;
-    for (usize i = 1; i <= n; ++i) {
-        if (better_val(fv[i], fv[best_i])) best_i = i;
-    }
-
-    res.x.resize(n);
-    for (usize j = 0; j < n; ++j) res.x[j] = sx[best_i * n + j];
-    res.fval = fv[best_i];
-    res.iterations = converged ? iters : cap;
-    if (res.status == Status::Ok && !converged) {
-        res.status = Status::MaxIterations;
-    }
-    return res;
+    return ErrorCode::NotConverged;
 }
 
 } // namespace keel::optim
