@@ -46,8 +46,8 @@ void test_brent_root_and_fzero() {
 
     auto br_nan =
         keel::optim::find_bracket([](keel::f64 x) { return (x > 0.0) ? keel::kNaN : -1.0; }, 0.0, 10);
-    check(br_nan.error() == keel::ErrorCode::NotConverged,
-          "find_bracket NaN does not fake sign change");
+    check(br_nan.error() == keel::ErrorCode::InvalidArgument,
+          "find_bracket NaN returns InvalidArgument");
 
     auto bad = keel::optim::brent_root([](keel::f64 x) { return x * x + 1.0; }, -1.0, 1.0);
     check(bad.error() == keel::ErrorCode::InvalidArgument, "brent_root no sign change");
@@ -88,6 +88,12 @@ void test_nelder_mead() {
     check_near(r.value().x[0], 1.0, 1e-4, "nelder_mead x[0]");
     check_near(r.value().x[1], 1.0, 1e-4, "nelder_mead x[1]");
     check_near(r.value().fval, 0.0, 1e-7, "nelder_mead fval");
+
+    keel::f64 out_x[2] = {};
+    auto r_into = keel::optim::nelder_mead_into(rosen, x0, 1e-8, 2000, out_x);
+    check(r_into.is_ok(), "nelder_mead_into ok");
+    check_near(out_x[0], r.value().x[0], 1e-15, "nelder_mead_into x[0]");
+    check_near(out_x[1], r.value().x[1], 1e-15, "nelder_mead_into x[1]");
 
     auto r_max = keel::optim::nelder_mead(rosen, x0, 1e-12, 5);
     check(r_max.error() == keel::ErrorCode::NotConverged, "nelder_mead NotConverged");

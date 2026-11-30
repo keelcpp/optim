@@ -28,7 +28,7 @@ Result<BracketResult> find_bracket(ScalarFn fn, f64 x0, i32 max_expansions) {
     f64 a = x0;
     f64 b = x0;
     f64 fa = fn(a);
-    if (!is_finite(fa)) return ErrorCode::NotConverged;
+    if (!is_finite(fa)) return ErrorCode::InvalidArgument;
     if (fa == 0.0) return BracketResult{a, a};
     f64 fb = fa;
 
@@ -45,9 +45,11 @@ Result<BracketResult> find_bracket(ScalarFn fn, f64 x0, i32 max_expansions) {
         b = x0 + s;
         if (!is_finite(a) || !is_finite(b)) break;
         fa = fn(a);
-        if (is_finite(fa) && fa == 0.0) return BracketResult{a, a};
+        if (!is_finite(fa)) return ErrorCode::InvalidArgument;
+        if (fa == 0.0) return BracketResult{a, a};
         fb = fn(b);
-        if (is_finite(fb) && fb == 0.0) return BracketResult{b, b};
+        if (!is_finite(fb)) return ErrorCode::InvalidArgument;
+        if (fb == 0.0) return BracketResult{b, b};
         if (opposite_signs(fa, fb)) return BracketResult{a, b};
         if (opposite_signs(fa_prev, fa)) return BracketResult{a, a_prev};
         if (opposite_signs(fb_prev, fb)) return BracketResult{b_prev, b};
@@ -235,9 +237,15 @@ Result<ScalarResult> brent_min(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter)
     return ErrorCode::NotConverged;
 }
 
-Result<VectorResult> nelder_mead(VectorFn fn, ArrayRef<f64> x0, f64 tol, i32 max_iter,
-                                 Allocator* alloc) {
-    if (fn.empty() || x0.empty() || !(tol > 0.0) || !is_finite(tol) || max_iter <= 0) {
+Result<OptimStats> nelder_mead_into(VectorFn fn, ArrayRef<f64> x0, MutArrayRef<f64> out_x,
+                                    Allocator* scratch_alloc) {
+    return nelder_mead_into(fn, x0, 1e-4, 500, out_x, scratch_alloc);
+}
+
+Result<OptimStats> nelder_mead_into(VectorFn fn, ArrayRef<f64> x0, f64 tol, i32 max_iter,
+                                    MutArrayRef<f64> out_x, Allocator* scratch_alloc) {
+    if (fn.empty() || x0.empty() || out_x.size() < x0.size() || !(tol > 0.0) || !is_finite(tol) ||
+        max_iter <= 0) {
         return ErrorCode::InvalidArgument;
     }
     const usize n = x0.size();
@@ -252,7 +260,7 @@ Result<VectorResult> nelder_mead(VectorFn fn, ArrayRef<f64> x0, f64 tol, i32 max
     constexpr f64 kRho = 0.5;   // contraction
     constexpr f64 kSigma = 0.5; // shrink
 
-    ArenaTemp scratch = get_scratch(alloc);
+    ArenaTemp scratch = get_scratch(scratch_alloc);
     Allocator* salloc = scratch.allocator();
 
     auto eval_at = [&](const f64* ptr) -> f64 { return fn(ArrayRef<f64>(ptr, n)); };
@@ -311,9 +319,8 @@ Result<VectorResult> nelder_mead(VectorFn fn, ArrayRef<f64> x0, f64 tol, i32 max
             }
         }
         if (fspread <= tol && xspread <= tol) {
-            VectorResult res{Array<f64>(n, alloc), fv[0], it};
-            for (usize j = 0; j < n; ++j) res.x[j] = sx[j];
-            return res;
+            for (usize j = 0; j < n; ++j) out_x[j] = sx[j];
+            return OptimStats{fv[0], it};
         }
 
         for (usize j = 0; j < n; ++j) centroid[j] = 0.0;
@@ -362,6 +369,17 @@ Result<VectorResult> nelder_mead(VectorFn fn, ArrayRef<f64> x0, f64 tol, i32 max
     }
 
     return ErrorCode::NotConverged;
+}
+
+Result<VectorResult> nelder_mead(VectorFn fn, ArrayRef<f64> x0, f64 tol, i32 max_iter,
+                                 Allocator* alloc) {
+    if (fn.empty() || x0.empty() || !(tol > 0.0) || !is_finite(tol) || max_iter <= 0) {
+        return ErrorCode::InvalidArgument;
+    }
+    Array<f64> out_x(x0.size(), alloc);
+    KEEL_TRY_ASSIGN(const OptimStats st,
+                    nelder_mead_into(fn, x0, tol, max_iter, MutArrayRef<f64>(out_x), alloc));
+    return VectorResult(keel::move(out_x), st.fval, st.iterations);
 }
 
 } // namespace keel::optim
