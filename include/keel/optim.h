@@ -35,7 +35,8 @@ struct VectorResult {
     f64 fval = 0.0;
     i32 iterations = 0;
 
-    explicit VectorResult(Allocator* alloc = nullptr) noexcept : x(alloc) {}
+    VectorResult() noexcept = default;
+    explicit VectorResult(Allocator* alloc) noexcept : x(alloc) {}
     VectorResult(Array<f64> x_in, f64 fval_in, i32 iterations_in) noexcept
         : x(keel::move(x_in)), fval(fval_in), iterations(iterations_in) {}
 };
@@ -60,10 +61,10 @@ struct VectorResult {
 /// Unconstrained multi-dimensional minimization via Nelder-Mead simplex into `out_x` (`out_x.size() >= x0.size()`).
 [[nodiscard]] Result<OptimStats> nelder_mead_into(VectorFn fn, ArrayRef<f64> x0,
                                                   MutArrayRef<f64> out_x,
-                                                  Allocator* scratch_alloc = nullptr);
+                                                  Allocator* alloc = nullptr);
 [[nodiscard]] Result<OptimStats> nelder_mead_into(VectorFn fn, ArrayRef<f64> x0, f64 tol,
                                                   i32 max_iter, MutArrayRef<f64> out_x,
-                                                  Allocator* scratch_alloc = nullptr);
+                                                  Allocator* alloc = nullptr);
 
 /// Unconstrained multi-dimensional minimization via Nelder-Mead simplex.
 [[nodiscard]] Result<VectorResult> nelder_mead(VectorFn fn, ArrayRef<f64> x0, f64 tol = 1e-4,
