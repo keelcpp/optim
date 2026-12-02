@@ -24,7 +24,7 @@ namespace {
 Result<BracketResult> find_bracket(ScalarFn fn, f64 x0, i32 max_expansions) {
     if (fn.empty() || !is_finite(x0) || max_expansions <= 0) return ErrorCode::InvalidArgument;
 
-    f64 step = (x0 == 0.0) ? 0.02 : (abs(x0) * 0.02);
+    f64 step = (x0 == 0.0) ? 0.02 : (keel::abs(x0) * 0.02);
     if (step == 0.0 || !is_finite(step)) step = 0.02;
 
     f64 a = x0;
@@ -85,7 +85,7 @@ Result<ScalarResult> brent_root(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter
             d = b - a;
             e = d;
         }
-        if (abs(fc) < abs(fb)) {
+        if (keel::abs(fc) < keel::abs(fb)) {
             a = b;
             b = c;
             c = a;
@@ -93,13 +93,13 @@ Result<ScalarResult> brent_root(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter
             fb = fc;
             fc = fa;
         }
-        const f64 tol1 = 2.0 * kEps * abs(b) + 0.5 * tol;
+        const f64 tol1 = 2.0 * kEps * keel::abs(b) + 0.5 * tol;
         const f64 xm = 0.5 * (c - b);
-        if (abs(xm) <= tol1 || fb == 0.0) {
+        if (keel::abs(xm) <= tol1 || fb == 0.0) {
             return ScalarResult{b, fb, it};
         }
 
-        if (abs(e) >= tol1 && abs(fa) > abs(fb)) {
+        if (keel::abs(e) >= tol1 && keel::abs(fa) > keel::abs(fb)) {
             const f64 s = fb / fa;
             f64 p = 0.0;
             f64 q = 0.0;
@@ -113,9 +113,9 @@ Result<ScalarResult> brent_root(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter
                 q = (sa - 1.0) * (r - 1.0) * (s - 1.0);
             }
             if (p > 0.0) q = -q;
-            p = abs(p);
-            const f64 min1 = 3.0 * xm * q - abs(tol1 * q);
-            const f64 min2 = abs(e * q);
+            p = keel::abs(p);
+            const f64 min1 = 3.0 * xm * q - keel::abs(tol1 * q);
+            const f64 min2 = keel::abs(e * q);
             if (2.0 * p < min(min1, min2)) {
                 e = d;
                 d = p / q;
@@ -129,10 +129,10 @@ Result<ScalarResult> brent_root(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter
         }
         a = b;
         fa = fb;
-        if (abs(d) > tol1) {
+        if (keel::abs(d) > tol1) {
             b += d;
         } else {
-            b += (xm > 0.0 ? abs(tol1) : -abs(tol1));
+            b += (xm > 0.0 ? keel::abs(tol1) : -keel::abs(tol1));
         }
         fb = fn(b);
         if (!is_finite(fb)) {
@@ -159,7 +159,7 @@ Result<ScalarResult> brent_min(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter)
         max_iter <= 0) {
         return ErrorCode::InvalidArgument;
     }
-    const f64 gold = 0.5 * (3.0 - sqrt(5.0));
+    const f64 gold = 0.5 * (3.0 - keel::sqrt(5.0));
     constexpr f64 kSqrtEps = 1.4901161193847656e-8;
 
     f64 x = a + gold * (b - a);
@@ -174,23 +174,23 @@ Result<ScalarResult> brent_min(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter)
 
     for (i32 it = 0; it < max_iter; ++it) {
         const f64 m = a + 0.5 * (b - a);
-        const f64 t1 = kSqrtEps * abs(x) + tol / 3.0;
+        const f64 t1 = kSqrtEps * keel::abs(x) + tol / 3.0;
         const f64 t2 = 2.0 * t1;
-        if (abs(x - m) <= (t2 - 0.5 * (b - a))) {
+        if (keel::abs(x - m) <= (t2 - 0.5 * (b - a))) {
             return ScalarResult{x, fx, it};
         }
 
         bool use_gold = true;
-        if (abs(e) > t1) {
+        if (keel::abs(e) > t1) {
             const f64 r1 = (x - w) * (fx - fv);
             f64 q = (x - v) * (fx - fw);
             f64 p = (x - v) * q - (x - w) * r1;
             q = 2.0 * (q - r1);
             if (q > 0.0) p = -p;
-            q = abs(q);
+            q = keel::abs(q);
             const f64 etemp = e;
             e = d;
-            if (abs(p) < abs(0.5 * q * etemp) && p > q * (a - x) && p < q * (b - x)) {
+            if (keel::abs(p) < keel::abs(0.5 * q * etemp) && p > q * (a - x) && p < q * (b - x)) {
                 d = p / q;
                 const f64 u = x + d;
                 if ((u - a) < t2 || (b - u) < t2) d = (m >= x ? t1 : -t1);
@@ -201,7 +201,7 @@ Result<ScalarResult> brent_min(ScalarFn fn, f64 a, f64 b, f64 tol, i32 max_iter)
             e = (x >= m ? (a - x) : (b - x));
             d = gold * e;
         }
-        const f64 u = (abs(d) >= t1) ? (x + d) : (x + (d >= 0.0 ? t1 : -t1));
+        const f64 u = (keel::abs(d) >= t1) ? (x + d) : (x + (d >= 0.0 ? t1 : -t1));
         const f64 fu = fn(u);
         if (!is_finite(fu)) {
             return ErrorCode::InvalidArgument;
@@ -317,7 +317,7 @@ Result<OptimStats> nelder_mead_into(VectorFn fn, ArrayRef<f64> x0, f64 tol, i32 
         f64 xspread = 0.0;
         for (usize i = 1; i <= n; ++i) {
             for (usize j = 0; j < n; ++j) {
-                xspread = max(xspread, abs(sx[i * n + j] - sx[j]));
+                xspread = max(xspread, keel::abs(sx[i * n + j] - sx[j]));
             }
         }
         if (fspread <= tol && xspread <= tol) {
