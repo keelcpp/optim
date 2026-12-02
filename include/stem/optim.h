@@ -9,7 +9,16 @@
 #include "keel/ref.h"
 #include "keel/result.h"
 
-namespace keel::optim {
+namespace stem::optim {
+
+using keel::Allocator;
+using keel::Array;
+using keel::ArrayRef;
+using keel::f64;
+using keel::FunctionRef;
+using keel::i32;
+using keel::MutArrayRef;
+using keel::Result;
 
 using ScalarFn = FunctionRef<f64(f64)>;
 using VectorFn = FunctionRef<f64(ArrayRef<f64>)>;
@@ -70,4 +79,4 @@ struct VectorResult {
 [[nodiscard]] Result<VectorResult> nelder_mead(VectorFn fn, ArrayRef<f64> x0, f64 tol = 1e-4,
                                                i32 max_iter = 500, Allocator* alloc = nullptr);
 
-} // namespace keel::optim
+} // namespace stem::optim

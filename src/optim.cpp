@@ -1,8 +1,10 @@
-#include "keel/optim.h"
+#include "stem/optim.h"
 
 #include "keel/arena.h"
 
-namespace keel::optim {
+using namespace keel;
+
+namespace stem::optim {
 
 namespace {
 
@@ -382,4 +384,4 @@ Result<VectorResult> nelder_mead(VectorFn fn, ArrayRef<f64> x0, f64 tol, i32 max
     return VectorResult(keel::move(out_x), st.fval, st.iterations);
 }
 
-} // namespace keel::optim
+} // namespace stem::optim

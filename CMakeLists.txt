@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.21)
-project(keel_optim VERSION 1.0.0 LANGUAGES CXX)
+project(stem_optim VERSION 1.0.0 LANGUAGES CXX)
 
-option(KEEL_OPTIM_NO_EXCEPTIONS_RTTI "Compile keel_optim without C++ exceptions and RTTI" OFF)
-option(KEEL_OPTIM_WARNINGS_AS_ERRORS "Treat compiler warnings as errors in keel_optim" ${PROJECT_IS_TOP_LEVEL})
-option(KEEL_OPTIM_BUILD_TESTS "Build keel_optim unit tests and header purity checks" ${PROJECT_IS_TOP_LEVEL})
+option(STEM_OPTIM_NO_EXCEPTIONS_RTTI "Compile stem_optim without C++ exceptions and RTTI" OFF)
+option(STEM_OPTIM_WARNINGS_AS_ERRORS "Treat compiler warnings as errors in stem_optim" ${PROJECT_IS_TOP_LEVEL})
+option(STEM_OPTIM_BUILD_TESTS "Build stem_optim unit tests and header purity checks" ${PROJECT_IS_TOP_LEVEL})
 
 if(NOT TARGET keel::keel)
     find_package(keel QUIET CONFIG)
@@ -12,103 +12,106 @@ if(NOT TARGET keel::keel)
     include(FetchContent)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../keel/CMakeLists.txt" AND NOT DEFINED FETCHCONTENT_SOURCE_DIR_KEEL)
         set(FETCHCONTENT_SOURCE_DIR_KEEL "${CMAKE_CURRENT_SOURCE_DIR}/../keel" CACHE PATH "Local keel checkout")
+    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../keelcpp/keel/CMakeLists.txt" AND NOT DEFINED FETCHCONTENT_SOURCE_DIR_KEEL)
+        set(FETCHCONTENT_SOURCE_DIR_KEEL "${CMAKE_CURRENT_SOURCE_DIR}/../../keelcpp/keel" CACHE PATH "Local keel checkout")
     endif()
-    if(KEEL_OPTIM_NO_EXCEPTIONS_RTTI)
+    if(STEM_OPTIM_NO_EXCEPTIONS_RTTI)
         set(KEEL_NO_EXCEPTIONS_RTTI ON CACHE BOOL "" FORCE)
     endif()
     FetchContent_Declare(
         keel
         GIT_REPOSITORY https://github.com/keelcpp/keel.git
-        GIT_TAG        befcdeb5e42861791535c3a22948cf14f3b50241
+        GIT_TAG        4d7151744f7963edfaf5bb50a701efac344f769e
     )
     FetchContent_MakeAvailable(keel)
 endif()
 
-add_library(keel_optim STATIC
+add_library(stem_optim STATIC
     src/optim.cpp
 )
-add_library(keel::optim ALIAS keel_optim)
+add_library(stem::optim ALIAS stem_optim)
 
-target_link_libraries(keel_optim PUBLIC keel::keel)
+target_link_libraries(stem_optim PUBLIC keel::keel)
 
-target_compile_features(keel_optim PUBLIC cxx_std_20)
-set_target_properties(keel_optim PROPERTIES
+target_compile_features(stem_optim PUBLIC cxx_std_20)
+set_target_properties(stem_optim PROPERTIES
     CXX_STANDARD 20
     CXX_STANDARD_REQUIRED ON
     CXX_EXTENSIONS OFF
     POSITION_INDEPENDENT_CODE ON
 )
 
-target_include_directories(keel_optim PUBLIC
+target_include_directories(stem_optim PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
 
 if(MSVC)
-    if(KEEL_OPTIM_NO_EXCEPTIONS_RTTI)
+    if(STEM_OPTIM_NO_EXCEPTIONS_RTTI)
         string(REGEX REPLACE "/EH[a-z]+" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
         string(REGEX REPLACE "/GR" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
-        target_compile_options(keel_optim PUBLIC /EHs-c- /GR-)
-        target_compile_definitions(keel_optim PUBLIC _HAS_EXCEPTIONS=0)
+        target_compile_options(stem_optim PUBLIC /EHs-c- /GR-)
+        target_compile_definitions(stem_optim PUBLIC _HAS_EXCEPTIONS=0)
     endif()
 else()
-    if(KEEL_OPTIM_NO_EXCEPTIONS_RTTI)
-        target_compile_options(keel_optim PUBLIC -fno-exceptions -fno-rtti)
+    if(STEM_OPTIM_NO_EXCEPTIONS_RTTI)
+        target_compile_options(stem_optim PUBLIC -fno-exceptions -fno-rtti)
     endif()
 endif()
 
-if(KEEL_OPTIM_BUILD_TESTS)
+if(STEM_OPTIM_BUILD_TESTS)
     enable_testing()
 endif()
 
-keel_enforce_guidelines(keel_optim
+keel_enforce_guidelines(stem_optim
     SCOPE ALL
     BAN_STL ON
     BAN_RAW_INTS ALL
     BAN_RAW_FLOATS ALL
     BAN_ARITHMETIC_STATIC_CAST ALL
     ALLOW_STDEXCEPT OFF
+    ALLOWED_ANGLE_PREFIXES "keel/" "stem/"
     HEADERS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include"
     SCAN_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/src"
-    STANDALONE_HEADERS ${KEEL_OPTIM_BUILD_TESTS}
+    STANDALONE_HEADERS ${STEM_OPTIM_BUILD_TESTS}
     TEST_NAME test_guidelines_headers
     WARNINGS ON
-    WARNINGS_AS_ERRORS ${KEEL_OPTIM_WARNINGS_AS_ERRORS}
+    WARNINGS_AS_ERRORS ${STEM_OPTIM_WARNINGS_AS_ERRORS}
 )
 
 include(CMakePackageConfigHelpers)
-install(TARGETS keel_optim EXPORT keel_optimTargets
+install(TARGETS stem_optim EXPORT stem_optimTargets
     ARCHIVE DESTINATION lib
     LIBRARY DESTINATION lib
     RUNTIME DESTINATION bin
 )
-install(DIRECTORY include/keel DESTINATION include)
-install(EXPORT keel_optimTargets
-    FILE keel_optimTargets.cmake
-    NAMESPACE keel::
-    DESTINATION lib/cmake/keel_optim
+install(DIRECTORY include/stem DESTINATION include)
+install(EXPORT stem_optimTargets
+    FILE stem_optimTargets.cmake
+    NAMESPACE stem::
+    DESTINATION lib/cmake/stem_optim
 )
 configure_package_config_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/keel_optimConfig.cmake.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/keel_optimConfig.cmake"
-    INSTALL_DESTINATION lib/cmake/keel_optim
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/stem_optimConfig.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/stem_optimConfig.cmake"
+    INSTALL_DESTINATION lib/cmake/stem_optim
 )
 write_basic_package_version_file(
-    "${CMAKE_CURRENT_BINARY_DIR}/keel_optimConfigVersion.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/stem_optimConfigVersion.cmake"
     VERSION ${PROJECT_VERSION}
     COMPATIBILITY SameMinorVersion
 )
 install(FILES
-    "${CMAKE_CURRENT_BINARY_DIR}/keel_optimConfig.cmake"
-    "${CMAKE_CURRENT_BINARY_DIR}/keel_optimConfigVersion.cmake"
-    DESTINATION lib/cmake/keel_optim
+    "${CMAKE_CURRENT_BINARY_DIR}/stem_optimConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/stem_optimConfigVersion.cmake"
+    DESTINATION lib/cmake/stem_optim
 )
 
-if(KEEL_OPTIM_BUILD_TESTS)
+if(STEM_OPTIM_BUILD_TESTS)
     enable_testing()
 
     add_executable(test_optim tests/test_optim.cpp)
-    target_link_libraries(test_optim PRIVATE keel::optim)
+    target_link_libraries(test_optim PRIVATE stem::optim)
     keel_enforce_guidelines(test_optim
         SCOPE ALL
         BAN_STL ON
@@ -116,8 +119,9 @@ if(KEEL_OPTIM_BUILD_TESTS)
         BAN_RAW_FLOATS ALL
         BAN_ARITHMETIC_STATIC_CAST ALL
         ALLOW_STDEXCEPT OFF
+        ALLOWED_ANGLE_PREFIXES "keel/" "stem/"
         WARNINGS ON
-        WARNINGS_AS_ERRORS ${KEEL_OPTIM_WARNINGS_AS_ERRORS}
+        WARNINGS_AS_ERRORS ${STEM_OPTIM_WARNINGS_AS_ERRORS}
     )
     add_test(NAME test_optim COMMAND test_optim)
 
